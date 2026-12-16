@@ -153,6 +153,9 @@ class HammerDriver:
 
         self.log.info("Loading technology '{0}'".format(tech_module))
         tech = hammer_tech.HammerTechnology.load_from_module(tech_module)
+        if tech is None:
+            self.log.fatal("Technology {0} has no static or generated configuration".format(tech_module))
+            return
         # Update database as soon as possible since e.g. extract_technology_files could use those settings
         self.database.update_technology(*tech.get_config())
         tech.logger = self.log.context("tech")
