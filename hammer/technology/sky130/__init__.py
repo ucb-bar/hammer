@@ -57,18 +57,6 @@ from hammer.vlsi import (
     TCLTool,
 )
 
-from hammer.tech.specialcells import CellType, SpecialCell
-
-from hammer.utils import LEFUtils
-from hammer.vlsi import (
-    HammerDRCTool,
-    HammerLVSTool,
-    HammerPlaceAndRouteTool,
-    HammerTool,
-    HammerToolHookAction,
-    HierarchicalMode,
-    TCLTool,
-)
 
 class SKY130Tech(HammerTechnology):
     """
@@ -1477,7 +1465,9 @@ class SKY130Tech(HammerTechnology):
 
     def get_tech_drc_hooks(self, tool_name: str) -> List[HammerToolHookAction]:
         calibre_hooks = []
-        pegasus_hooks = []
+        pegasus_hooks = [
+            HammerTool.make_pre_insertion_hook("generate_drc_ctl_file", sky130_pegasus_drc_env)
+        ]
         if self.get_setting("technology.sky130.drc_blackbox_srams"):
             calibre_hooks.append(
                 HammerTool.make_post_insertion_hook(
@@ -1523,6 +1513,9 @@ class SKY130Tech(HammerTechnology):
                     "generate_lvs_ctl_file", pegasus_lvs_blackbox_srams
                 )
             )
+        pegasus_hooks.append(
+            HammerTool.make_post_insertion_hook("generate_lvs_ctl_file", require_lvs_cell_masters)
+        )
         hooks = {"calibre": calibre_hooks, "pegasus": pegasus_hooks}
         return hooks.get(tool_name, [])
 
@@ -1718,64 +1711,23 @@ def sky130_connect_nets2(ht: HammerTool) -> bool:
 
 
 def power_rail_straps_no_tapcells(ht: HammerTool) -> bool:
-    assert not ht.get_setting(
-        "par.generate_power_straps_options.by_tracks.generate_rail_layer"
-    ), """
-Rails must be placed by this hook for sky130_scl!
-Set par.generate_power_straps_options.by_tracks.generate_rail_layer: false"""
-    #  We do this since there are no explicit tapcells in sky130_scl
-    # just need the rail ones, others are placed as usual.
-    ht.append(
-        """
-# Power strap definition for layer met1 (rails):
-# should be .14
-
-reset_db -category add_stripes
-
-# M1-only stripe generation. Do not generate vias during this add_stripes
-# operation; M1<->M2 vias are added explicitly afterward.
-set_db add_stripes_stacked_via_bottom_layer met1
+    """Supply standard cell rails for the SCL library without tap cells."""
+    if ht.get_setting("par.generate_power_straps_options.by_tracks.generate_rail_layer"):
+        raise ValueError("Disable generate_rail_layer when using the Sky130 SCL rail hook")
+    ht.append(r"""
 set_db add_stripes_stacked_via_top_layer met1
-
-# set_db add_stripes_spacing_from_block 4.0
-# set_db add_stripes_spacing_from_block 0.0 
-
-# set_db add_stripes_ignore_block_check false
-
-# set_db add_stripes_ignore_drc true
-
-set rail_width       0.400
-set rail_spacing     3.740
-set same_net_pitch   8.280
-
-puts "  rail width:       $rail_width"
-puts "  rail spacing:     $rail_spacing"
-puts "  same-net pitch:   $same_net_pitch"
-puts "  core bbox:        [get_db designs .core_bbox]"
-
+set_db add_stripes_stacked_via_bottom_layer met1
+set_db add_stripes_spacing_from_block 4.000
 add_stripes \
-    -nets {VDD VSS} \
-    -layer met1 \
-    -direction horizontal \
-    -start_from bottom \
-    -start_offset \
-    -0.200 \
-    -width $rail_width \
-    -spacing $rail_spacing \
-    -set_to_set_distance $same_net_pitch \
-    -switch_layer_over_obs false \
-    -max_same_layer_jog_length 2.0 \
-    -pad_core_ring_top_layer_limit met1 \
-    -pad_core_ring_bottom_layer_limit met1 \
-    -block_ring_top_layer_limit met1 \
-    -block_ring_bottom_layer_limit met1 \
-    -use_wire_group 0 \
-    -snap_wire_center_to_grid none
-    
-reset_db -category add_stripes
-"""
-    )
+    -nets {VDD VSS} -layer met1 -direction horizontal \
+    -start_offset -.2 -width .4 -spacing 3.74 -set_to_set_distance 8.28 \
+    -start_from bottom -switch_layer_over_obs false -max_same_layer_jog_length 2 \
+    -pad_core_ring_top_layer_limit met5 -pad_core_ring_bottom_layer_limit met1 \
+    -block_ring_top_layer_limit met5 -block_ring_bottom_layer_limit met1 \
+    -use_wire_group 0 -snap_wire_center_to_grid none
+""")
     return True
+
 
 def sky130_add_endcaps(ht: HammerTool) -> bool:
     assert isinstance(ht, HammerPlaceAndRouteTool), "endcap insertion only for par"
@@ -1801,6 +1753,16 @@ def calibre_drc_blackbox_srams(ht: HammerTool) -> bool:
     with open(run_file, "a") as f:
         f.write(drc_box)
     return True
+
+
+def sky130_pegasus_drc_env(ht: HammerTool) -> bool:
+    """Resolve includes in the Cadence Sky130 DRC deck."""
+    env = ht.get_setting("cadence.extra_env_vars")
+    rules = ht.get_setting("technology.sky130.pegasus_drc_rules_dir")
+    if not env or env[-1].get("PEGASUS_DRC") != rules:
+        ht.set_setting("cadence.extra_env_vars", [*env, {"PEGASUS_DRC": rules}])
+    return True
+
 
 def pegasus_drc_blackbox_srams(ht: HammerTool) -> bool:
     assert isinstance(ht, HammerDRCTool), "Exlude SRAMs only in DRC"
@@ -1900,6 +1862,15 @@ def pegasus_lvs_add_130a_primitives(ht: HammerTool) -> bool:
         contents += "lvs_inconsistent_reduction_threshold -none;\n"
     run_file.write_text(contents)
     return True
+
+
+def require_lvs_cell_masters(ht: HammerTool) -> bool:
+    """Let Pegasus reject missing masters instead of silently deleting instances."""
+    control = Path(ht.lvs_ctl_file)  # type: ignore
+    contents = control.read_text()
+    control.write_text(contents.replace(" -ignore_instances_with_missing_cell_master", ""))
+    return True
+
 
 def pegasus_lvs_prepare_schematic(ht: HammerTool) -> bool:
     """Prepare overrides/boxes, then replace simulation imports with LVS CDL."""
