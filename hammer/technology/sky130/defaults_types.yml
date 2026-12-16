@@ -14,6 +14,10 @@ technology.sky130:
   # This contains the Cadence PDK
   # this key is OPTIONAL, and is only required if you are running Pegasus DRC/LVS.
   sky130_cds: str
+  drc_deck: str
+  lvs_deck: str
+  pegasus_drc_rules_dir: str
+  lvs_mixed_library_compatibility: bool
 
   # RAM paths
   # OpenRAM
@@ -27,3 +31,4 @@ technology.sky130:
 
   # Path to IO file
   io_file: str
+  io_plan_csv: Optional[str]

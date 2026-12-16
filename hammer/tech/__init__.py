@@ -359,7 +359,7 @@ class HammerTechnology:
         """Load a technology from a given module.
 
         :param tech_module: Technology module (e.g. "hammer.technology.asap7")
-        :return: Loaded technology plugin or None if the package did not have an appropriate tech.json/tech.yaml
+        :return: Loaded technology plugin, or None if it has neither a static nor a generated config.
         """
         technology_name = tech_module.split('.')[-1]
         mod = importlib.import_module(tech_module)
@@ -376,8 +376,12 @@ class HammerTechnology:
         elif tech_yaml.is_file():
             tech.config = TechJSON.model_validate_json(json.dumps(load_yaml(tech_yaml.read_text())))
             return tech
-        else: #TODO - from Pydantic model instance
+        elif type(tech).gen_config is HammerTechnology.gen_config:
             return None
+        return tech
+
+    def gen_config(self) -> None:
+        """Override to generate a technology config after the settings and cache are available."""
 
     def get_lib_units(self) -> None:
         """
@@ -415,6 +419,12 @@ class HammerTechnology:
         except KeyError as e:  # this function is expected to return Optional[str] from extracted_tarballs_dir()
             print(e)  # TODO: fix the root cause
             return None
+    
+    def set_setting(self, key: str, value: Any) -> None:
+        """
+        Set a runtime setting in the database.
+        """
+        self._database.set_setting(key, value)
 
     def get_setting_suffix(self, key: str) -> Any:
         """Get a particular setting from the database with a suffix.
