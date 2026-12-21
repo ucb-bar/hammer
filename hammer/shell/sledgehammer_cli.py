@@ -54,6 +54,7 @@ Which Postgres Airflow and the cache use:
 Set SLEDGE_DRYRUN=1 to print what it would run instead of running it.
 """
 import json
+import math
 import os
 import stat
 import subprocess
@@ -221,8 +222,22 @@ def _shown(task_id):
 _FOREIGN_LIB_MARKERS = ("conda", "miniforge", "mamba", "pixi")
 
 
+# Same rule as hammer.vlsi.pd_store._connect_timeout; importing that would load all of hammer.vlsi.
+def _connect_timeout():
+    try:
+        seconds = float(os.environ.get("HAMMER_PG_CONNECT_TIMEOUT") or 10)
+    except ValueError:
+        return 10
+    if math.isnan(seconds):
+        return 10
+    return 0 if seconds <= 0 or seconds > 2**31 - 1 else math.ceil(seconds)
+
+
 def _airflow_env():
-    """os.environ minus conda-style LD_LIBRARY_PATH entries, whose libcrypto breaks psycopg2."""
+    """os.environ minus conda-style LD_LIBRARY_PATH entries, whose libcrypto breaks psycopg2.
+
+    An unset or empty PGCONNECT_TIMEOUT becomes the cache's connect timeout.
+    """
     env = dict(os.environ)
     ld = env.get("LD_LIBRARY_PATH")
     if ld:
@@ -234,6 +249,8 @@ def _airflow_env():
             env["LD_LIBRARY_PATH"] = os.pathsep.join(keep)
         else:
             del env["LD_LIBRARY_PATH"]
+    if not env.get("PGCONNECT_TIMEOUT"):
+        env["PGCONNECT_TIMEOUT"] = str(_connect_timeout())
     return env
 
 
