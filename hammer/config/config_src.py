@@ -203,7 +203,7 @@ def get_meta_directives() -> Dict[str, MetaDirective]:
             raise ValueError(f"Trying to append to non-list setting {key}")
         if not isinstance(value, list):
             raise ValueError(f"Trying to append to list {key} with non-list {value}")
-        config_dict[key] += value
+        config_dict[key] = config_dict[key] + value
 
     def append_rename(key: str, value: Any, target_setting: str, replacement_setting: str) -> Optional[Tuple[Any, str]]:
         return [replacement_setting, value], "crossappend"
@@ -724,11 +724,19 @@ def update_and_expand_meta(config_dict: dict, meta_dict: dict) -> dict:
                 raise ValueError("A meta directive must either be a string or a list of strings")
             meta_directives = meta_type_from_dict
 
-        # Process each meta type in order.
+        # Process each meta type in order. Each one leaves its result in newdict[setting], so put the base value
+        # back before the next: append and the like must add to the base, not to the result so far.
+        has_base = setting in newdict
+        base = newdict.get(setting)
         seen_lazy = False  # type: bool
         for meta_type in meta_directives:
             if not isinstance(meta_type, str):
                 raise TypeError("meta_type was not a string: " + repr(meta_type))
+
+            if has_base:
+                newdict[setting] = base
+            else:
+                newdict.pop(setting, None)
 
             # If it's a lazy meta, skip it for now since they are lazily
             # processed at the very end.
@@ -935,6 +943,34 @@ class HammerDatabase:
                 self.project + self.runtime)
             self.__config_cache_dirty = False
         return self.__config_cache
+
+    def get_project_config(self) -> dict:
+        """
+        Get the settings the project configs set, with their meta directives resolved, for saving to a file that a
+        later stage loads as its project config.
+
+        They resolve on top of the same configs as in get_config(), so they can refer or append to settings from the
+        environment config or the defaults. Settings the project does not set are left out.
+        """
+        below = reduce(update_and_expand_meta,
+                       self.builtins + self.core + self.tools + self.technology + self.environment, {})  # type: dict
+        expanded = reduce(update_and_expand_meta, self.project, below)  # type: dict
+        resolved = combine_configs([expanded])
+
+        saved = {}  # type: dict
+        for key in dict.fromkeys(key for config in self.project for key in config):
+            if key not in resolved:
+                continue  # A meta directive, or an internal key.
+            directives = [config.get(key + "_meta", []) for config in self.project]
+            if key + "_meta" in expanded and not any("lazy" in str(d) for d in directives):
+                # The lazy directive comes from below, and the later stage loads it again. Save what it applies to,
+                # so that it isn't applied twice.
+                saved[key] = expanded[key]
+            else:
+                saved[key] = resolved[key]
+        # Settings the project's own lazy directives made to hold the values they build on.
+        saved.update({key: value for key, value in resolved.items() if key not in below and key not in saved})
+        return saved
 
     @property
     def get_config_types(self) -> dict:

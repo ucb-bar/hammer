@@ -2175,6 +2175,13 @@ class CLIDriver:
         # Generate synthesis and par actions for each module above.
         hierarchical_settings = driver.get_hierarchical_settings()
 
+        # The generated Makefile and DAG name these stages' rundirs per module themselves (e.g. sim-syn-<module>),
+        # so a module's default rundir only applies when none was given.
+        given_sim_rundir = self.sim_rundir
+        given_power_rundir = self.power_rundir
+        given_formal_rundir = self.formal_rundir
+        given_timing_rundir = self.timing_rundir
+
         for module_iter, config_iter in hierarchical_settings:
             def create_actions(module: str, config: dict) -> None:
                 # Create a new context (this def) per module, otherwise when these higher-order funcs run they'll all
@@ -2215,28 +2222,28 @@ class CLIDriver:
                     d.update_project_configs(deeplist(base_project_config[0]) + [config])
 
                 def sim_pre_func(d: HammerDriver) -> None:
-                    self.lvs_rundir = os.path.join(d.obj_dir, "sim-{module}".format(
+                    self.sim_rundir = given_sim_rundir or os.path.join(d.obj_dir, "sim-{module}".format(
                         module=module))  # TODO(edwardw): fix this ugly os.path.join; it doesn't belong here.
                     # TODO(edwardw): remove ugly hack to store stuff in parent context
                     base_project_config[0] = deeplist(driver.project_configs)
                     d.update_project_configs(deeplist(base_project_config[0]) + [config])
 
                 def power_pre_func(d: HammerDriver) -> None:
-                    self.lvs_rundir = os.path.join(d.obj_dir, "power-{module}".format(
+                    self.power_rundir = given_power_rundir or os.path.join(d.obj_dir, "power-{module}".format(
                         module=module))  # TODO(edwardw): fix this ugly os.path.join; it doesn't belong here.
                     # TODO(edwardw): remove ugly hack to store stuff in parent context
                     base_project_config[0] = deeplist(driver.project_configs)
                     d.update_project_configs(deeplist(base_project_config[0]) + [config])
 
                 def formal_pre_func(d: HammerDriver) -> None:
-                    self.lvs_rundir = os.path.join(d.obj_dir, "formal-{module}".format(
+                    self.formal_rundir = given_formal_rundir or os.path.join(d.obj_dir, "formal-{module}".format(
                         module=module))  # TODO(edwardw): fix this ugly os.path.join; it doesn't belong here.
                     # TODO(edwardw): remove ugly hack to store stuff in parent context
                     base_project_config[0] = deeplist(driver.project_configs)
                     d.update_project_configs(deeplist(base_project_config[0]) + [config])
 
                 def timing_pre_func(d: HammerDriver) -> None:
-                    self.lvs_rundir = os.path.join(d.obj_dir, "timing-{module}".format(
+                    self.timing_rundir = given_timing_rundir or os.path.join(d.obj_dir, "timing-{module}".format(
                         module=module))  # TODO(edwardw): fix this ugly os.path.join; it doesn't belong here.
                     # TODO(edwardw): remove ugly hack to store stuff in parent context
                     base_project_config[0] = deeplist(driver.project_configs)
