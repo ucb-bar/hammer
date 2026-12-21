@@ -322,7 +322,12 @@ def _sim_sources_fingerprint(driver: Any, db: Dict[str, Any]) -> str:
     """sha256 over the bytes of what the simulator compiles. Testbenches are usually named by relative paths,
     which the path handling below leaves as plain text, so an edit to one would not otherwise change the key."""
     lines = [fingerprints.sha256_file(str(path)) for path in db.get("sim.inputs.input_files") or []]
-    incdirs = [os.path.abspath(path) for option in db.get("sim.inputs.options") or []
+    # The simulator runs in its run dir, so a relative +incdir+ is taken from there.
+    try:
+        run_dir = driver.sim_tool.run_dir
+    except (AttributeError, ValueError):
+        run_dir = os.getcwd()
+    incdirs = [os.path.normpath(os.path.join(run_dir, path)) for option in db.get("sim.inputs.options") or []
                if isinstance(option, str) and option.startswith("+incdir+")
                for path in option[len("+incdir+"):].split("+") if path]
     lines += fingerprints.include_dir_lines(incdirs, fingerprints.path_roots(driver), fingerprints.action_memo(driver))

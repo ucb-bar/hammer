@@ -105,7 +105,7 @@ def test_an_edit_to_a_file_in_an_incdir_compiles_again(tmp_path, cache) -> None:
     _, compiles = cache
     (tmp_path / "inc").mkdir()
     (tmp_path / "inc" / "defs.vh").write_text("`define A 1\n")
-    _write(tmp_path, **{"sim.inputs.options": ["+incdir+inc"]})
+    _write(tmp_path, **{"sim.inputs.options": ["+incdir+../../inc"]})
     assert _sim(tmp_path) == 0
     (tmp_path / "inc" / "defs.vh").write_text("`define A 2\n")
     assert _sim(tmp_path) == 0
