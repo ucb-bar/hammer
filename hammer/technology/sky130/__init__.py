@@ -2045,6 +2045,8 @@ def pegasus_lvs_blackbox(ht: HammerTool) -> bool:
 # Required for SRAM22 and the PoR since they use sky130A primitives.
 def pegasus_lvs_add_130a_primitives(ht: HammerTool) -> bool:
     assert isinstance(ht, HammerLVSTool), "Add sky130A primitives only in LVS"
+    if not ht.get_setting("lvs.pegasus.add_130a_primitives"):
+        return True
     sky130a_path = ht.get_setting("technology.sky130.sky130A")
     misc_tapeout_collateral_path = ht.get_setting(
         "technology.sky130.misc_tapeout_collateral"

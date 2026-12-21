@@ -83,6 +83,9 @@ lvs.netgen.setup_file_meta: lazysubst
 
 drc.pegasus.exclude_io_cells: true # Leave the sky130_ef_io__* IO cells out of Pegasus DRC; false checks them
 
+# When true, sky130_scl Pegasus LVS adds the sky130A primitive netlists and lvs_inconsistent_reduction_threshold -none
+lvs.pegasus.add_130a_primitives: true
+
 # Set some defaults for this technology.
 vlsi:
   core:

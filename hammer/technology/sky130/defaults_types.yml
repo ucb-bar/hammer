@@ -47,3 +47,4 @@ technology.sky130:
   use_io_cells: bool
 
 drc.pegasus.exclude_io_cells: bool
+lvs.pegasus.add_130a_primitives: bool

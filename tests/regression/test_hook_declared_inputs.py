@@ -50,7 +50,8 @@ def _settings(tmp_path, library, misc):
     return {"technology.sky130.sky130A": str(tmp_path / "sky130A"),
             "technology.sky130.misc_tapeout_collateral": str(misc) if misc else None,
             "technology.sky130.stdcell_library": library,
-            "technology.sky130.lvs_blackbox_srams": False}
+            "technology.sky130.lvs_blackbox_srams": False,
+            "lvs.pegasus.add_130a_primitives": True}
 
 
 def _lvs_hooks(settings):
