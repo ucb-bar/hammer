@@ -25,7 +25,7 @@ import hammer.config
 from .hammer_vlsi_impl import HammerTool, HammerVLSISettings
 from .hooks import HammerToolHookAction, HammerStartStopStep
 from .driver import HammerDriver, HammerDriverOptions
-from .hammer_build_systems import BuildSystems
+from .hammer_build_systems import BuildSystems, StageConfigError
 from . import rtl_check, fingerprints, legacy_hammer
 from . import code_fingerprints  # noqa: F401  importing it snapshots the framework files as this process loaded them
 
@@ -2325,7 +2325,11 @@ class CLIDriver:
         #pdb.set_trace()
         build_system = str(driver.database.get_setting("vlsi.core.build_system", "none"))
         if build_system in BuildSystems:
-            return BuildSystems[build_system](driver, append_error_func)
+            try:
+                return BuildSystems[build_system](driver, append_error_func)
+            except StageConfigError as e:
+                append_error_func(str(e))
+                return None
         else:
             raise ValueError("Unsupported build system: {}".format(build_system))
 

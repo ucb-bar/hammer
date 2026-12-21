@@ -471,7 +471,7 @@ def _cmd_make_dag(args: argparse.Namespace) -> int:
     import json
     extra = hcfg.load_config_from_string(json.dumps(extra_dict), is_yaml=False)
 
-    from hammer.vlsi.hammer_build_systems import build_airflow_dag
+    from hammer.vlsi.hammer_build_systems import StageConfigError, build_airflow_dag
     errs: List[str] = []
     # The DAG and hammer.d bake in argv[0] and the cwd, so present them as make does: the driver, run from e2e/.
     saved_argv0, saved_cwd = sys.argv[0], os.getcwd()
@@ -484,6 +484,9 @@ def _cmd_make_dag(args: argparse.Namespace) -> int:
             proj_confs_by_tools=proj_confs_by_tools,
             default_tools=args.tools,
         )
+    except StageConfigError as e:
+        print(f"No DAG was generated for '{design}':\n{e}", file=sys.stderr)
+        return 1
     finally:
         sys.argv[0] = saved_argv0
         os.chdir(saved_cwd)

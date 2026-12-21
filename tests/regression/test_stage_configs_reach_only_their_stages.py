@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from hammer.vlsi import HammerDriver, HammerDriverOptions, design_share, pd_cache, rtl_check
-from hammer.vlsi.hammer_build_systems import build_airflow_dag, build_makefile
+from hammer.vlsi.hammer_build_systems import StageConfigError, build_airflow_dag, build_makefile
 
 KEY = "vlsi.core.stage_configs"
 DAG_NAMES = {"PROJ_CONFIGS", "PROJ_CONFS_BY_TOOLS", "DEFAULT_TOOLS", "TOOLS_CHOICES", "STAGE_CONFIGS",
@@ -140,9 +140,8 @@ def test_hammer_d_gives_each_recipe_the_same_files(tmp_path) -> None:
     (f"{KEY}.sim_rtl", ["/no/such/file.yml"], "no such file"),
 ])
 def test_a_wrong_stage_or_missing_file_is_an_error(tmp_path, key, value, expected) -> None:
-    errors = []
-    build_makefile(_driver(tmp_path, {**_files(tmp_path), key: value}), errors.append)
-    assert any(expected in e for e in errors)
+    with pytest.raises(StageConfigError, match=expected):
+        build_makefile(_driver(tmp_path, {**_files(tmp_path), key: value}), lambda _message: None)
 
 
 @pytest.mark.parametrize("stage", ["synthesis", "par"])

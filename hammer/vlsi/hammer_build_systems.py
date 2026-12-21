@@ -34,25 +34,32 @@ def build_noop(driver: HammerDriver, append_error_func: Callable[[str], None]) -
 STAGE_CONFIG_PREFIX = "vlsi.core.stage_configs."
 
 
-def stage_config_files(driver: HammerDriver, append_error_func: Callable[[str], None]) -> Dict[str, List[str]]:
+class StageConfigError(ValueError):
+    """vlsi.core.stage_configs names a stage that does not exist or a file that is missing."""
+
+
+def stage_config_files(driver: HammerDriver) -> Dict[str, List[str]]:
     """The vlsi.core.stage_configs files of each stage that has some, as real paths. A stage name that does not
     exist or a file that is missing is an error: either would silently give a stage the wrong configs."""
+    problems: List[str] = []
     for key in json.loads(driver.database.get_database_json()):
         if key.startswith(STAGE_CONFIG_PREFIX) and not key.endswith("_meta") \
                 and key[len(STAGE_CONFIG_PREFIX):] not in STAGE_CONFIG_STAGES:
-            append_error_func(f"{key}: no such stage. Stages: {', '.join(STAGE_CONFIG_STAGES)}")
+            problems.append(f"{key}: no such stage. Stages: {', '.join(STAGE_CONFIG_STAGES)}")
     files: Dict[str, List[str]] = {}
     for stage in STAGE_CONFIG_STAGES:
         key = STAGE_CONFIG_PREFIX + stage
         value = driver.database.get_setting(key, nullvalue=[], check_type=False) or []
         if not isinstance(value, list):
-            append_error_func(f"{key} must be a list of config files, not {value!r}")
+            problems.append(f"{key} must be a list of config files, not {value!r}")
             continue
         if value:
             files[stage] = [os.path.realpath(str(path)) for path in value]
             for path in files[stage]:
                 if not os.path.isfile(path):
-                    append_error_func(f"{key}: no such file: {path}")
+                    problems.append(f"{key}: no such file: {path}")
+    if problems:
+        raise StageConfigError("\n".join(problems))
     return files
 
 
@@ -166,7 +173,7 @@ def build_makefile(driver: HammerDriver, append_error_func: Callable[[str], None
     syn_deps = "$(HAMMER_DEPENDENCIES)"
     # Get the confs passed into this execution
     env_confs = " ".join(["-e " + os.path.realpath(x) for x in driver.options.environment_configs])
-    stage_files = stage_config_files(driver, append_error_func)
+    stage_files = stage_config_files(driver)
     stage_only = {path for files in stage_files.values() for path in files}
     proj_confs = " ".join(["-p " + os.path.realpath(x) for x in driver.options.project_configs
                            if os.path.realpath(x) not in stage_only])
@@ -622,8 +629,7 @@ def build_airflow_dag(driver: HammerDriver, append_error_func: Callable[[str], N
 
     env_str = ", ".join([f"'{x}'" for x in env_confs])
     proj_str = ", ".join([f"'{x}'" for x in proj_confs])
-    # build_makefile above already reported anything wrong with these.
-    stage_files = stage_config_files(driver, lambda _message: None)
+    stage_files = stage_config_files(driver)
 
     # Runtime tools dropdown. make-dag passes {tool: [configs]} (auto-discovered
     # from configs-tool/*.yml) so the generated DAG offers each tool as a
