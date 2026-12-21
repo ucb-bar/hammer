@@ -100,9 +100,12 @@ def main() -> None:
 
     body = ("\n".join(lines) + "\n").encode()
 
-    os.makedirs(os.path.dirname(out), exist_ok=True)
+    secrets_dir = os.path.dirname(out)
+    if not os.path.isdir(secrets_dir):
+        os.makedirs(secrets_dir, 0o700)
     try:
-        os.chmod(os.path.dirname(out), 0o700)
+        if os.path.samefile(secrets_dir, os.path.join(repo, ".sledgehammer")):
+            os.chmod(secrets_dir, 0o700)
     except OSError:
         pass
 
