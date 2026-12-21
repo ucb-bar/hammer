@@ -203,7 +203,7 @@ def get_meta_directives() -> Dict[str, MetaDirective]:
             raise ValueError(f"Trying to append to non-list setting {key}")
         if not isinstance(value, list):
             raise ValueError(f"Trying to append to list {key} with non-list {value}")
-        config_dict[key] += value
+        config_dict[key] = config_dict[key] + value
 
     def append_rename(key: str, value: Any, target_setting: str, replacement_setting: str) -> Optional[Tuple[Any, str]]:
         return [replacement_setting, value], "crossappend"
@@ -724,11 +724,19 @@ def update_and_expand_meta(config_dict: dict, meta_dict: dict) -> dict:
                 raise ValueError("A meta directive must either be a string or a list of strings")
             meta_directives = meta_type_from_dict
 
-        # Process each meta type in order.
+        # Process each meta type in order. Each one leaves its result in newdict[setting], so put the base value
+        # back before the next: append and the like must add to the base, not to the result so far.
+        has_base = setting in newdict
+        base = newdict.get(setting)
         seen_lazy = False  # type: bool
         for meta_type in meta_directives:
             if not isinstance(meta_type, str):
                 raise TypeError("meta_type was not a string: " + repr(meta_type))
+
+            if has_base:
+                newdict[setting] = base
+            else:
+                newdict.pop(setting, None)
 
             # If it's a lazy meta, skip it for now since they are lazily
             # processed at the very end.
