@@ -944,6 +944,34 @@ class HammerDatabase:
             self.__config_cache_dirty = False
         return self.__config_cache
 
+    def get_project_config(self) -> dict:
+        """
+        Get the settings the project configs set, with their meta directives resolved, for saving to a file that a
+        later stage loads as its project config.
+
+        They resolve on top of the same configs as in get_config(), so they can refer or append to settings from the
+        environment config or the defaults. Settings the project does not set are left out.
+        """
+        below = reduce(update_and_expand_meta,
+                       self.builtins + self.core + self.tools + self.technology + self.environment, {})  # type: dict
+        expanded = reduce(update_and_expand_meta, self.project, below)  # type: dict
+        resolved = combine_configs([expanded])
+
+        saved = {}  # type: dict
+        for key in dict.fromkeys(key for config in self.project for key in config):
+            if key not in resolved:
+                continue  # A meta directive, or an internal key.
+            directives = [config.get(key + "_meta", []) for config in self.project]
+            if key + "_meta" in expanded and not any("lazy" in str(d) for d in directives):
+                # The lazy directive comes from below, and the later stage loads it again. Save what it applies to,
+                # so that it isn't applied twice.
+                saved[key] = expanded[key]
+            else:
+                saved[key] = resolved[key]
+        # Settings the project's own lazy directives made to hold the values they build on.
+        saved.update({key: value for key, value in resolved.items() if key not in below and key not in saved})
+        return saved
+
     @property
     def get_config_types(self) -> dict:
         """

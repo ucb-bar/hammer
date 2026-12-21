@@ -139,7 +139,7 @@ class HammerDriver:
 
     @property
     def project_config(self) -> dict:
-        return hammer_config.combine_configs(self.project_configs)
+        return self.database.get_project_config()
 
     def update_project_configs(self, project_configs: List[dict]) -> None:
         """
