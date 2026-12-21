@@ -45,6 +45,7 @@ class TestEmptyInputs:
                     "-p", cfg,
                     "--obj_dir", os.path.join(tmpdir, "obj"),
                     "--log", os.path.join(tmpdir, "log.txt"),
+                    "-o", os.path.join(tmpdir, "output.json"),
                 ])
             assert cm.value.code == 0
         assert not c.log_contains("fingerprint")
@@ -123,6 +124,7 @@ class TestRealFingerprint:
                 "--obj_dir", obj,
                 "--syn_rundir", os.path.join(tmpdir, "syn"),
                 "--log", os.path.join(tmpdir, "log.txt"),
+                "-o", os.path.join(tmpdir, "output.json"),
             ])
         assert cm.value.code == 0
         with open(os.path.join(obj, "master_database.json")) as f:

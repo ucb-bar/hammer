@@ -61,6 +61,7 @@ def _run(tmpdir, kind: str) -> object:
             "-p", cfg,
             "--obj_dir", os.path.join(tmpdir, "obj"),
             "--log", os.path.join(tmpdir, "log.txt"),
+            "-o", os.path.join(tmpdir, "output.json"),
         ])
     return cm.value.code
 
