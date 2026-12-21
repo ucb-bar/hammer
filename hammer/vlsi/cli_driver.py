@@ -837,6 +837,7 @@ class CLIDriver:
                     # capture now: hierarchical post_run restores the parent
                     # config, so reading the module after the run is wrong
                     resume_module = time_tracking.stage_module(driver, "synthesis")
+                    resume_ledger = time_tracking.is_ledger_enabled(driver)
                     # steps[0] is static; the first_step property is only set
                     # during the run and raises before it
                     try:
@@ -889,6 +890,13 @@ class CLIDriver:
                         scans.append(error_scan.scan_and_report(
                             driver, "synthesis", tool_rundir, "genus.log"))
                         return not (scans[-1] and scans[-1].get("fatal"))
+                    tool_ran: List[bool] = []
+                    def run_syn() -> Tuple[bool, dict]:
+                        tool_ran.append(True)
+                        return driver.run_synthesis(
+                            driver.syn_tool.get_tool_hooks() + \
+                            driver.tech.get_tech_syn_hooks(driver.syn_tool.name) + \
+                            list(extra_hooks or []))
                     # write-ahead intent: mark needs-rerun BEFORE the tool runs.
                     # If this process dies uncatchably (SIGKILL, OOM, power),
                     # the master otherwise still claims the last commit and the
@@ -899,10 +907,7 @@ class CLIDriver:
                             driver, "synthesis",
                         rundir=driver.syn_tool.run_dir,
                         output_filename="syn-output.json",
-                        run_fn=lambda: driver.run_synthesis(
-                            driver.syn_tool.get_tool_hooks() + \
-                            driver.tech.get_tech_syn_hooks(driver.syn_tool.name) + \
-                            list(extra_hooks or [])),
+                        run_fn=run_syn,
                         force_local=self.force_local or self.force_rerun or self._explicit_flow_control,
                         store=not self._explicit_flow_control,
                         accept=scan_clean,
@@ -963,7 +968,7 @@ class CLIDriver:
                     post_run_func_checked(driver)
                     driver.database.commit_master_database()
                     substep_resume.clear_checkpoint_db(driver, "synthesis", rundir=driver.syn_tool.run_dir)
-                    if resume_plan is not None:
+                    if resume_plan is not None and tool_ran:
                         # the resumed run finished: credit the skipped steps'
                         # measured time (from the previous attempt's checkpoints)
                         try:
@@ -972,7 +977,8 @@ class CLIDriver:
                                 "synthesis", "RESUME",
                                 saved_seconds=resume_plan.get("saved_seconds"),
                                 saved_cpu_seconds=resume_plan.get("saved_cpu_seconds"),
-                                module=resume_module)
+                                module=resume_module,
+                                enabled=resume_ledger)
                         except Exception:
                             pass
                     dump_config_to_json_file(os.path.join(driver.syn_tool.run_dir, "syn-output.json"), output)
@@ -1008,6 +1014,7 @@ class CLIDriver:
                     from hammer.vlsi import substep_resume
                     from hammer.vlsi import time_tracking
                     par_resume_module = time_tracking.stage_module(driver, "par")
+                    par_resume_ledger = time_tracking.is_ledger_enabled(driver)
                     # steps[0] is static; the first_step property is only set
                     # during the run and raises before it
                     try:
@@ -1058,6 +1065,13 @@ class CLIDriver:
                         scans.append(error_scan.scan_and_report(
                             driver, "par", tool_rundir, "innovus.log"))
                         return not (scans[-1] and scans[-1].get("fatal"))
+                    par_tool_ran: List[bool] = []
+                    def run_par() -> Tuple[bool, dict]:
+                        par_tool_ran.append(True)
+                        return driver.run_par(
+                            driver.par_tool.get_tool_hooks() + \
+                            driver.tech.get_tech_par_hooks(driver.par_tool.name) + \
+                            list(extra_hooks or []))
                     # write-ahead intent: mark needs-rerun BEFORE the tool runs.
                     # If this process dies uncatchably (SIGKILL, OOM, power),
                     # the master otherwise still claims the last commit and the
@@ -1068,10 +1082,7 @@ class CLIDriver:
                             driver, "par",
                         rundir=driver.par_tool.run_dir,
                         output_filename="par-output.json",
-                        run_fn=lambda: driver.run_par(
-                            driver.par_tool.get_tool_hooks() + \
-                            driver.tech.get_tech_par_hooks(driver.par_tool.name) + \
-                            list(extra_hooks or [])),
+                        run_fn=run_par,
                         force_local=self.force_local or self.force_rerun or self._explicit_flow_control,
                         store=not self._explicit_flow_control,
                         accept=scan_clean,
@@ -1119,14 +1130,15 @@ class CLIDriver:
                     post_run_func_checked(driver)
                     driver.database.commit_master_database()
                     substep_resume.clear_checkpoint_db(driver, "par", rundir=driver.par_tool.run_dir)
-                    if par_resume_plan is not None:
+                    if par_resume_plan is not None and par_tool_ran:
                         try:
                             from hammer.vlsi import time_tracking
                             time_tracking.record_event(
                                 "par", "RESUME",
                                 saved_seconds=par_resume_plan.get("saved_seconds"),
                                 saved_cpu_seconds=par_resume_plan.get("saved_cpu_seconds"),
-                                module=par_resume_module)
+                                module=par_resume_module,
+                                enabled=par_resume_ledger)
                         except Exception:
                             pass
                     dump_config_to_json_file(os.path.join(driver.par_tool.run_dir, "par-output.json"), output)
