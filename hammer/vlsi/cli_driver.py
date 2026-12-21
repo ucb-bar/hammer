@@ -36,6 +36,8 @@ from typing import List, Dict, Tuple, Any, Callable, Optional, Union, cast
 from hammer.utils import add_dicts, deeplist, deepdict, get_or_else, check_function_type
 
 from hammer.config import HammerJSONEncoder
+from hammer.logging import HammerVLSILoggingContext
+from .submit_command import output_file_visible
 
 
 KEY_DIR = tempfile.mkdtemp()
@@ -102,30 +104,57 @@ def _lvs_report_verdict(run_dir: str) -> Optional[str]:
 _PEGASUS_RUN_RESULT_RE = re.compile(r"^#*\s*Run Result\s*:\s*(\S.*?)\s*$")
 
 
-def _pegasus_lvs_verdict(run_dir: str, top_module: str) -> Optional[str]:
-    """
-    The Run Result of the Pegasus comparison report <top>.lvs_results.cls as "CORRECT", "INCORRECT"
-    or "NOT COMPARED"; None when no Pegasus extraction report is in run_dir.
-    A comparison report older than the extraction report is left over from an earlier run.
-    """
+def _pegasus_lvs_reports(run_dir: str, top_module: str) -> Tuple[str, str]:
     extraction = os.path.join(run_dir, f"{top_module}.lvs_results")
-    comparison = extraction + ".cls"
+    return extraction, extraction + ".cls"
+
+
+def _remove_pegasus_lvs_reports(run_dir: str, top_module: str) -> None:
+    """Remove the Pegasus extraction and comparison reports, so the verdict reads only what the next run writes."""
+    # Rereading run_dir first clears an NFS entry that still caches a report another host wrote as missing.
+    try:
+        os.listdir(run_dir)
+    except OSError:
+        pass
+    for path in _pegasus_lvs_reports(run_dir, top_module):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+
+
+def _pegasus_lvs_verdict(run_dir: str, top_module: str,
+                         logger: HammerVLSILoggingContext) -> Optional[Tuple[str, str]]:
+    """
+    The verdict and its log text from the Run Result in this run's Pegasus comparison report <top>.lvs_results.cls,
+    or None when run_dir has no Pegasus extraction report.
+    """
+    extraction, comparison = _pegasus_lvs_reports(run_dir, top_module)
     if not os.path.isfile(extraction):
         return None
+    if not output_file_visible(comparison, logger):
+        return "NOT COMPARED", (f": the comparison never ran, as this run wrote no {comparison} "
+                                f"(see the errors in {extraction} and the tool log)")
+    result = None
     try:
-        if os.path.getmtime(comparison) < os.path.getmtime(extraction):
-            return "NOT COMPARED"
         with open(comparison, errors="ignore") as f:
             for line in f:
                 m = _PEGASUS_RUN_RESULT_RE.match(line)
                 if m:
                     result = " ".join(m.group(1).upper().split())
-                    if result in ("MATCH", "MATCH WITH WARNINGS"):
-                        return "CORRECT"
-                    return "INCORRECT" if result == "MISMATCH" else "NOT COMPARED"
+                    break
     except OSError:
         pass
-    return "NOT COMPARED"
+    if result is None:
+        return "NOT COMPARED", f": {comparison} gives no readable Run Result (see the tool log)"
+    source = f" (Run Result: {result} in {comparison})"
+    if result in ("MATCH", "MATCH WITH WARNINGS"):
+        return "CORRECT", source
+    if result == "MISMATCH":
+        return "INCORRECT", source + ": layout and schematic do not match"
+    if "ABORT" in result:
+        return "NOT COMPARED", source + ": the comparison aborted (see the errors in the tool log)"
+    return "NOT COMPARED", source + ": the Run Result is neither MATCH nor MISMATCH (see the tool log)"
 
 
 def _recorded_rtl_fingerprint(obj_dir: str) -> Optional[str]:
@@ -1211,6 +1240,10 @@ class CLIDriver:
                     assert driver.lvs_tool is not None, "load_lvs_tool was unsuccessful"
                     if legacy:
                         legacy_hammer.forget_stage_records(driver, "lvs", driver.lvs_tool.run_dir)
+                    else:
+                        driver.database.revert_rerun(stage = "lvs", filename = driver.obj_dir + "/master_database.json",
+                                                     reason = "pending")
+                        _remove_pegasus_lvs_reports(driver.lvs_tool.run_dir, driver.lvs_tool.top_module)
                     success, output = driver.run_lvs(
                             driver.lvs_tool.get_tool_hooks() + \
                             driver.tech.get_tech_lvs_hooks(driver.lvs_tool.name) + \
@@ -1227,20 +1260,20 @@ class CLIDriver:
                     # congratulations, for an LVS that verified nothing.
                     # Upstream Hammer has no verdict, so hammer mode keeps the tool's exit status.
                     verdict = None if legacy else _lvs_report_verdict(driver.lvs_tool.run_dir)
-                    report = "lvs_results.rpt"
-                    if verdict is None and not legacy:
-                        verdict = _pegasus_lvs_verdict(driver.lvs_tool.run_dir, driver.lvs_tool.top_module)
-                        report = f"{driver.lvs_tool.top_module}.lvs_results.cls"
+                    detail = ""
+                    if verdict == "NOT COMPARED":
+                        detail = ": the comparison never ran (see the errors in lvs_results.rpt and the tool log)"
+                    elif verdict == "INCORRECT":
+                        detail = ": layout and schematic do not match (see lvs_results.rpt)"
+                    elif verdict is None and not legacy:
+                        verdict, detail = _pegasus_lvs_verdict(driver.lvs_tool.run_dir, driver.lvs_tool.top_module,
+                                                               driver.log) or (None, "")
                     if verdict in ("NOT COMPARED", "INCORRECT"):
                         driver.database.revert_rerun(stage = "lvs", filename = driver.obj_dir + "/master_database.json")
-                        driver.log.error(
-                            f"LVS report verdict is {verdict}: "
-                            + (f"the comparison never ran (see the errors in {report} and the tool log)"
-                               if verdict == "NOT COMPARED"
-                               else f"layout and schematic do not match (see {report})"))
+                        driver.log.error(f"LVS report verdict is {verdict}{detail}")
                         return None
                     if verdict == "CORRECT":
-                        driver.log.info("LVS report verdict: CORRECT")
+                        driver.log.info(f"LVS report verdict: CORRECT{detail}")
                     post_run_func_checked(driver)
                     if not legacy:
                         driver.database.commit_master_database()
