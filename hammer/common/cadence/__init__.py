@@ -470,12 +470,12 @@ if {{ {get_db_str} ne "" }} {{
                 for index, node in enumerate(split):
                     if "." in node:
                         split[index] = "\\" + node + "\\"
-                # If the last net is part of a bus, it needs to be escaped
-                if split[-2][-1] == "]":
+                # If the last net is part of a bus, it needs to be escaped. The bus index is not always at the
+                # end of the name: Genus can name a register counter_reg[0]7, which is escaped all the same.
+                # A name already escaped by the generate-block check above is left alone.
+                if split[-2][-1] == "]" or ("[" in split[-2] and not split[-2].startswith("\\")):
                     split[-2] = "\\" + split[-2]
-                    reg_paths[i] = {"path" : '/'.join(split[0:len(split)-1]), "pin" : split[-1]}
-                else:
-                    reg_paths[i] = {"path" : '/'.join(split[0:len(split)-1]), "pin" : split[-1]}
+                reg_paths[i] = {"path" : '/'.join(split[0:len(split)-1]), "pin" : split[-1]}
 
             # For parent hierarchical modules, append all child instance regs
             if self.hierarchical_mode.is_nonleaf_hierarchical():
