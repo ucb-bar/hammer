@@ -24,10 +24,12 @@ readme_documents/TIME_SAVED_TRACKER.md for usage and attribution semantics.
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from hammer.vlsi import legacy_hammer, pd_store
 
@@ -1160,11 +1162,32 @@ def _jsonl_matches(ev: Dict[str, Any], *, since: Optional[float], until: Optiona
     return True
 
 
+def parse_when(value: Union[float, str, None]) -> Optional[float]:
+    """Epoch seconds for an epoch number, YYYY-MM-DD or 'YYYY-MM-DD HH:MM[:SS]' in local time."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        return float(value)
+    try:
+        when = float(value)
+        if not math.isnan(when):
+            return when
+    except ValueError:
+        pass
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            return time.mktime(datetime.strptime(value, fmt).timetuple())
+        except ValueError:
+            continue
+    raise ValueError(f"could not parse date/time {value!r}; use epoch, YYYY-MM-DD, "
+                     f"or 'YYYY-MM-DD HH:MM'")
+
+
 def collect_savings_events(
     *,
     source: str = "auto",
-    since: Optional[float] = None,
-    until: Optional[float] = None,
+    since: Union[float, str, None] = None,
+    until: Union[float, str, None] = None,
     dag: Optional[str] = None,
     design: Optional[str] = None,
     stage: Optional[str] = None,
@@ -1184,6 +1207,8 @@ def collect_savings_events(
       * ``both`` -- concatenate DB + JSONL (may double-count a run that is in
         the ledger AND still has an un-cleared JSONL file).
     """
+    since, until = parse_when(since), parse_when(until)
+
     def _db():
         return pd_store.fetch_cache_events(
             since=since, until=until, dag=dag, design=design,

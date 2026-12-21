@@ -173,8 +173,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                         "Buckets are stamped at event time, so a long stage lands in "
                         "the bucket where it finished, not the ones it spanned.")
     p.add_argument("--source", choices=["auto", "db", "jsonl", "both"], default="auto")
-    p.add_argument("--since", help="Only count events at/after this time (YYYY-MM-DD).")
-    p.add_argument("--until", help="Only count events at/before this time (YYYY-MM-DD).")
+    p.add_argument("--since", help="Only count events at/after this time (epoch or YYYY-MM-DD).")
+    p.add_argument("--until", help="Only count events at/before this time (epoch or YYYY-MM-DD).")
     p.add_argument("--dag", help="Filter to dag_id containing this substring.")
     p.add_argument("--design", help="Filter to design containing this substring.")
     p.add_argument("--stage", help="Filter to stage containing this substring.")
@@ -184,8 +184,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = p.parse_args(argv)
 
     try:
+        since, until = time_tracking.parse_when(args.since), time_tracking.parse_when(args.until)
+    except ValueError as e:
+        raise SystemExit(str(e))
+    try:
         events, source = time_tracking.collect_savings_events(
-            source=args.source, since=args.since, until=args.until,
+            source=args.source, since=since, until=until,
             dag=args.dag, design=args.design, stage=args.stage,
             project=args.project, user=args.user)
     except Exception as e:
