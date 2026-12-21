@@ -40,3 +40,7 @@ lvs.icv:
     # Generally used to modify compare behavior.
     # type: Optional[str]
     config_runset: null
+
+    # Equivalence file passed in as -e to the ICV command.
+    # type: Optional[str]
+    equiv_files: null
