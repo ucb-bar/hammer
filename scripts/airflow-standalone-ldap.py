@@ -418,6 +418,17 @@ def _default_cache_db() -> None:
         print(f"[secrets] WARNING: could not take the cache DB host from the Airflow conn: {e}")
 
 
+def _default_connect_timeout() -> None:
+    """Bound the libpq connects of Airflow and everything it starts by the cache's connect timeout unless PGCONNECT_TIMEOUT is set."""
+    if os.environ.get("PGCONNECT_TIMEOUT"):
+        return
+    try:
+        from hammer.vlsi import pd_store
+        os.environ["PGCONNECT_TIMEOUT"] = str(pd_store._connect_timeout())
+    except Exception as e:
+        print(f"[secrets] WARNING: could not give Airflow's database connects a timeout: {e}")
+
+
 UI_PASSWORD_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 ".sledgehammer", "airflow-ui-password.json")
 
@@ -494,6 +505,7 @@ _load_smtp_settings()
 _mirror_metadata_conn_for_callbacks()
 _default_cache_db()
 _load_launch_settings()
+_default_connect_timeout()
 if _lite():
     os.environ["SLEDGE_LITE"] = "1"
     _default_lite_limits()
