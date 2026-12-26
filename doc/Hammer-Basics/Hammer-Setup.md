@@ -70,7 +70,7 @@ You only need to specify `extras` if you need the `asap7` optional dependency (g
 git clone git@github.com:ucb-bar/hammer
 cd hammer
 ```
-2. [Install poetry](https://python-poetry.org/docs/master/) to manage the development virtualenv and dependencies
+2. [Install poetry](https://python-poetry.org/docs/) to manage the development virtualenv and dependencies
 
 ```shell
 curl -sSL https://install.python-poetry.org | python3 -
@@ -225,5 +225,5 @@ To publish on TestPyPI:
 
 1. Create an account on [TestPyPi](https://test.pypi.org/)
 2. Note the source repository `testpypi` in `pyproject.toml` under the key `[tool.poetry.source]`
-   - To add another [PyPI repository to poetry](https://python-poetry.org/docs/master/repositories/): `poetry source add <source name> <source url>`
+   - To add another [PyPI repository to poetry](https://python-poetry.org/docs/repositories/): `poetry source add <source name> <source url>`
 3. Publish: `poetry publish --repository testpypi -u <username> -p <password>`
